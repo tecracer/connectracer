@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-10-30
+### Fixed
+- Throttled AWS calls are retried up to 25 times and without the SDK's retry quota, like the AWS provider does, instead of the SDK default of 3 attempts. An apply that created many resources of one kind at once, e.g. hours of operation overrides, failed with *TooManyRequestsException* while Connect throttled the parallel writes.
+
 ## [0.10.0] - 2026-10-19
 ### Added
 - `connectracer_connect_data_table_record`: a record of a data table, with its primary values and the values of its other attributes addressed by name. It reads the lock version of every value right before it writes and writes all values of the record in one call, so changing a record works where `awscc_connect_data_table_record` fails with *Provided lock does not match expected lock*. A record that exists already is taken over on create, so moving from awscc needs only a `removed` block, and a write that conflicts with a parallel one is retried.

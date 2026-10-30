@@ -6,6 +6,9 @@ package provider
 import (
 	"context"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/ratelimit"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/appintegrations"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
@@ -81,7 +84,14 @@ func (p *connectracerProvider) Configure(ctx context.Context, req provider.Confi
 	}
 
 	// Load AWS configuration
-	cfg, err := config.LoadDefaultConfig(ctx)
+	// Up to 25 attempts and no retry quota, like the AWS provider: the SDK defaults give up
+	// while Connect throttles parallel writes, e.g. many hours of operation overrides in one apply.
+	cfg, err := config.LoadDefaultConfig(ctx, config.WithRetryer(func() aws.Retryer {
+		return retry.NewStandard(func(o *retry.StandardOptions) {
+			o.MaxAttempts = 25
+			o.RateLimiter = ratelimit.None
+		})
+	}))
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Unable to create AWS config",
