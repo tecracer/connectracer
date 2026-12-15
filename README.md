@@ -28,7 +28,7 @@ All resources in this provider automatically add the **`AmazonConnectEnabled = "
 
 
 ```shell
-task dev-install
+task install-dev
 ```
 
 ## Using the provider
