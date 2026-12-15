@@ -6,13 +6,17 @@ package provider
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/qconnect"
 	"github.com/aws/aws-sdk-go-v2/service/qconnect/types"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	frameworktypes "github.com/hashicorp/terraform-plugin-framework/types"
@@ -45,6 +49,7 @@ type QConnectKnowledgeBaseResourceModel struct {
 	ServerSideEncryptionConfiguration *ServerSideEncryptionConfigurationModel `tfsdk:"server_side_encryption_configuration"`
 	SourceConfiguration               *SourceConfigurationModel               `tfsdk:"source_configuration"`
 	Status                            frameworktypes.String                   `tfsdk:"status"`
+	ForceDestroy                      frameworktypes.Bool                     `tfsdk:"force_destroy"`
 }
 
 // RenderingConfigurationModel describes rendering configuration.
@@ -81,19 +86,25 @@ func (r *QConnectKnowledgeBaseResource) Schema(ctx context.Context, req resource
 				},
 			},
 			"name": schema.StringAttribute{
-				MarkdownDescription: "The name of the knowledge base",
+				MarkdownDescription: "The name of the knowledge base. AWS can't rename a knowledge base: changing it replaces the knowledge base.",
 				Required:            true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"knowledge_base_type": schema.StringAttribute{
-				MarkdownDescription: "The type of knowledge base. Valid values: EXTERNAL, CUSTOM",
+				MarkdownDescription: "The type of knowledge base. Valid values: `EXTERNAL`, `CUSTOM`, `QUICK_RESPONSES`, `MESSAGE_TEMPLATES`, `MANAGED`.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"description": schema.StringAttribute{
-				MarkdownDescription: "The description of the knowledge base",
+				MarkdownDescription: "The description of the knowledge base. AWS can't change it: changing it replaces the knowledge base.",
 				Optional:            true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"tags": schema.MapAttribute{
 				MarkdownDescription: "User-defined tags to apply to the knowledge base.",
@@ -116,8 +127,11 @@ func (r *QConnectKnowledgeBaseResource) Schema(ctx context.Context, req resource
 				},
 			},
 			"server_side_encryption_configuration": schema.SingleNestedAttribute{
-				MarkdownDescription: "The KMS key used for encryption",
+				MarkdownDescription: "The KMS key used for encryption. Changing it replaces the knowledge base.",
 				Optional:            true,
+				PlanModifiers: []planmodifier.Object{
+					objectplanmodifier.RequiresReplace(),
+				},
 				Attributes: map[string]schema.Attribute{
 					"kms_key_id": schema.StringAttribute{
 						MarkdownDescription: "The KMS key ID or ARN",
@@ -126,8 +140,11 @@ func (r *QConnectKnowledgeBaseResource) Schema(ctx context.Context, req resource
 				},
 			},
 			"source_configuration": schema.SingleNestedAttribute{
-				MarkdownDescription: "The source of the knowledge base content. Only set for EXTERNAL knowledge bases",
+				MarkdownDescription: "The source of the knowledge base content. Only set for EXTERNAL knowledge bases. Changing it replaces the knowledge base.",
 				Optional:            true,
+				PlanModifiers: []planmodifier.Object{
+					objectplanmodifier.RequiresReplace(),
+				},
 				Attributes: map[string]schema.Attribute{
 					"app_integration_arn": schema.StringAttribute{
 						MarkdownDescription: "The Amazon Resource Name (ARN) of the AppIntegrations DataIntegration",
@@ -138,6 +155,14 @@ func (r *QConnectKnowledgeBaseResource) Schema(ctx context.Context, req resource
 			"status": schema.StringAttribute{
 				MarkdownDescription: "The status of the knowledge base",
 				Computed:            true,
+			},
+			"force_destroy": schema.BoolAttribute{
+				MarkdownDescription: "Delete the knowledge base even if it still holds message templates, quick responses or content. " +
+					"Defaults to `false`: deleting a knowledge base that is not empty fails, so content agents created in the " +
+					"Amazon Connect admin website is not lost by accident.",
+				Optional: true,
+				Computed: true,
+				Default:  booldefault.StaticBool(false),
 			},
 		},
 	}
@@ -303,6 +328,10 @@ func (r *QConnectKnowledgeBaseResource) Read(ctx context.Context, req resource.R
 	tflog.Debug(ctx, "Reading AWS Q Connect Knowledge Base", map[string]interface{}{
 		"knowledge_base_id": data.ID.ValueString(),
 	})
+
+	if data.ForceDestroy.IsNull() || data.ForceDestroy.IsUnknown() {
+		data.ForceDestroy = frameworktypes.BoolValue(false)
+	}
 
 	// Get the knowledge base
 	input := &qconnect.GetKnowledgeBaseInput{
@@ -508,25 +537,25 @@ func (r *QConnectKnowledgeBaseResource) Update(ctx context.Context, req resource
 		}
 	}
 
-	// Check for unsupported updates
-	if !data.Name.Equal(state.Name) {
-		resp.Diagnostics.AddWarning(
-			"Unsupported Update",
-			"AWS Q Connect does not support updating the knowledge base name. The knowledge base will need to be recreated to change the name.",
+	// Name, description, encryption and source can't be changed in place (they
+	// require replacement), so only the attributes AWS computes are read back.
+	output, err := r.client.GetKnowledgeBase(ctx, &qconnect.GetKnowledgeBaseInput{
+		KnowledgeBaseId: aws.String(data.ID.ValueString()),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error reading Q Connect Knowledge Base",
+			fmt.Sprintf("Unable to read knowledge base %s after update, got error: %s", data.ID.ValueString(), err),
 		)
+		return
 	}
 
-	if !data.Description.Equal(state.Description) {
-		resp.Diagnostics.AddWarning(
-			"Unsupported Update",
-			"AWS Q Connect does not support updating the knowledge base description. The knowledge base will need to be recreated to change the description.",
-		)
+	updated, diags := knowledgeBaseStateAfterUpdate(ctx, data, output.KnowledgeBase)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-
-	// Read the resource again to get the current state
-	readResp := &resource.ReadResponse{State: resp.State, Diagnostics: resp.Diagnostics}
-	r.Read(ctx, resource.ReadRequest{State: req.State}, readResp)
-	resp.Diagnostics = readResp.Diagnostics
+	resp.Diagnostics.Append(resp.State.Set(ctx, &updated)...)
 
 	tflog.Trace(ctx, "Updated Q Connect Knowledge Base resource")
 }
@@ -544,6 +573,21 @@ func (r *QConnectKnowledgeBaseResource) Delete(ctx context.Context, req resource
 	tflog.Debug(ctx, "Deleting AWS Q Connect Knowledge Base", map[string]interface{}{
 		"knowledge_base_id": data.ID.ValueString(),
 	})
+
+	if !data.ForceDestroy.ValueBool() {
+		names, err := r.knowledgeBaseContentNames(ctx, data.ID.ValueString(), data.KnowledgeBaseType.ValueString())
+		if err != nil {
+			resp.Diagnostics.AddError(
+				"Error checking Q Connect Knowledge Base content before delete",
+				fmt.Sprintf("Unable to check whether knowledge base %s is empty, got error: %s. Set force_destroy = true to delete it without checking.", data.ID.ValueString(), err),
+			)
+			return
+		}
+		if err := knowledgeBaseDeleteBlocker(data.ID.ValueString(), false, names); err != nil {
+			resp.Diagnostics.AddError("Knowledge base is not empty", err.Error())
+			return
+		}
+	}
 
 	// Delete the knowledge base
 	input := &qconnect.DeleteKnowledgeBaseInput{
@@ -564,4 +608,89 @@ func (r *QConnectKnowledgeBaseResource) Delete(ctx context.Context, req resource
 
 func (r *QConnectKnowledgeBaseResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// knowledgeBaseContentLimit is how many items are fetched to show what still
+// lives in a knowledge base; one item is enough to refuse the delete.
+const knowledgeBaseContentLimit = 10
+
+// knowledgeBaseContentNames lists what still lives in a knowledge base: message
+// templates, quick responses or content, depending on its type.
+func (r *QConnectKnowledgeBaseResource) knowledgeBaseContentNames(ctx context.Context, knowledgeBaseID, knowledgeBaseType string) ([]string, error) {
+	var names []string
+	switch types.KnowledgeBaseType(knowledgeBaseType) {
+	case types.KnowledgeBaseTypeMessageTemplates:
+		out, err := r.client.ListMessageTemplates(ctx, &qconnect.ListMessageTemplatesInput{
+			KnowledgeBaseId: aws.String(knowledgeBaseID),
+			MaxResults:      aws.Int32(knowledgeBaseContentLimit),
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range out.MessageTemplateSummaries {
+			names = append(names, aws.ToString(t.Name))
+		}
+	case types.KnowledgeBaseTypeQuickResponses:
+		out, err := r.client.ListQuickResponses(ctx, &qconnect.ListQuickResponsesInput{
+			KnowledgeBaseId: aws.String(knowledgeBaseID),
+			MaxResults:      aws.Int32(knowledgeBaseContentLimit),
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, q := range out.QuickResponseSummaries {
+			names = append(names, aws.ToString(q.Name))
+		}
+	default:
+		out, err := r.client.ListContents(ctx, &qconnect.ListContentsInput{
+			KnowledgeBaseId: aws.String(knowledgeBaseID),
+			MaxResults:      aws.Int32(knowledgeBaseContentLimit),
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range out.ContentSummaries {
+			name := aws.ToString(c.Title)
+			if name == "" {
+				name = aws.ToString(c.Name)
+			}
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+// knowledgeBaseDeleteBlocker refuses to delete a knowledge base that still
+// holds content, unless force is set.
+func knowledgeBaseDeleteBlocker(knowledgeBaseID string, force bool, names []string) error {
+	if force || len(names) == 0 {
+		return nil
+	}
+	return fmt.Errorf("knowledge base %s still holds %d or more items (%s). Delete them first, or set force_destroy = true to delete the knowledge base with everything in it",
+		knowledgeBaseID, len(names), strings.Join(names, ", "))
+}
+
+// knowledgeBaseStateAfterUpdate is the state Update writes: the planned values
+// of everything the user configures, plus what AWS computes. Refreshing from
+// the prior state instead wrote the old tags back and Terraform failed with
+// "Provider produced inconsistent result after apply".
+func knowledgeBaseStateAfterUpdate(ctx context.Context, plan QConnectKnowledgeBaseResourceModel, kb *types.KnowledgeBaseData) (QConnectKnowledgeBaseResourceModel, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	out := plan
+	if kb == nil {
+		diags.AddError("Error reading Q Connect Knowledge Base", "GetKnowledgeBase returned no knowledge base")
+		return out, diags
+	}
+
+	out.KnowledgeBaseArn = frameworktypes.StringPointerValue(kb.KnowledgeBaseArn)
+	out.Status = frameworktypes.StringValue(string(kb.Status))
+
+	if len(kb.Tags) > 0 {
+		tagsAll, d := frameworktypes.MapValueFrom(ctx, frameworktypes.StringType, kb.Tags)
+		diags.Append(d...)
+		out.TagsAll = tagsAll
+	} else {
+		out.TagsAll = frameworktypes.MapNull(frameworktypes.StringType)
+	}
+	return out, diags
 }

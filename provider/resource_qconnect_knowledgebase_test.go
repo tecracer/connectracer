@@ -4,9 +4,13 @@
 package provider
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	qtypes "github.com/aws/aws-sdk-go-v2/service/qconnect/types"
+	frameworktypes "github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
@@ -128,4 +132,51 @@ resource "connectracer_qconnect_knowledgebase" "test" {
   }
 }
 `, name, kbType)
+}
+
+// Update used to refresh from the prior state, so a tag change was written back
+// with the old tags and Terraform failed with "inconsistent result after apply".
+func TestAnUpdatedKnowledgeBaseKeepsThePlannedValues(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	newTags, _ := frameworktypes.MapValueFrom(ctx, frameworktypes.StringType, map[string]string{"Team": "platform"})
+	plan := QConnectKnowledgeBaseResourceModel{
+		ID:                frameworktypes.StringValue("kb-1"),
+		Name:              frameworktypes.StringValue("templates"),
+		KnowledgeBaseType: frameworktypes.StringValue("MESSAGE_TEMPLATES"),
+		Description:       frameworktypes.StringNull(),
+		Tags:              newTags,
+		TagsAll:           frameworktypes.MapUnknown(frameworktypes.StringType),
+		Status:            frameworktypes.StringUnknown(),
+		ForceDestroy:      frameworktypes.BoolValue(true),
+		KnowledgeBaseArn:  frameworktypes.StringValue("arn:kb-1"),
+	}
+	refreshed := &qtypes.KnowledgeBaseData{
+		KnowledgeBaseId:   aws.String("kb-1"),
+		KnowledgeBaseArn:  aws.String("arn:kb-1"),
+		Name:              aws.String("templates"),
+		KnowledgeBaseType: qtypes.KnowledgeBaseTypeMessageTemplates,
+		Status:            qtypes.KnowledgeBaseStatusActive,
+		Tags:              map[string]string{"Team": "platform", "AmazonConnectEnabled": "True"},
+	}
+
+	got, diags := knowledgeBaseStateAfterUpdate(ctx, plan, refreshed)
+	if diags.HasError() {
+		t.Fatalf("knowledgeBaseStateAfterUpdate() diagnostics: %v", diags)
+	}
+	if !got.Tags.Equal(newTags) {
+		t.Errorf("tags = %v, want the planned tags", got.Tags)
+	}
+	if !got.ForceDestroy.ValueBool() {
+		t.Errorf("force_destroy = %v, want the planned true", got.ForceDestroy)
+	}
+	if got.Status.ValueString() != "ACTIVE" {
+		t.Errorf("status = %v, want ACTIVE from AWS", got.Status)
+	}
+	var tagsAll map[string]string
+	got.TagsAll.ElementsAs(ctx, &tagsAll, false)
+	if tagsAll["AmazonConnectEnabled"] != "True" || tagsAll["Team"] != "platform" {
+		t.Errorf("tags_all = %v, want the tags AWS holds", tagsAll)
+	}
 }

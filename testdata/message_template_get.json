@@ -1,0 +1,49 @@
+{
+  "messageTemplateArn": "arn:aws:wisdom:eu-central-1:111122223333:message-template/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222:$LATEST",
+  "messageTemplateId": "22222222-2222-4222-8222-222222222222",
+  "knowledgeBaseArn": "arn:aws:wisdom:eu-central-1:111122223333:knowledge-base/11111111-1111-4111-8111-111111111111",
+  "knowledgeBaseId": "11111111-1111-4111-8111-111111111111",
+  "name": "001 - Wismo Default",
+  "channel": "EMAIL",
+  "channelSubtype": "EMAIL",
+  "content": {
+    "email": {
+      "subject": "Your enquirie [{{Attributes.Case.case_id}}]",
+      "body": {
+        "html": {
+          "content": "<html dir=\"ltr\" lang=\"en\">\n  <body>\n    <p><span>Guten Tag,</span><br /><span> {{Attributes.Customer.FirstName}} {{Attributes.Customer.LastName}},</span></p>\n    <p><span>{{Attributes.Agent.FirstName}} {{Attributes.Agent.LastName}}</span></p>\n  </body>\n</html>"
+        }
+      },
+      "headers": []
+    }
+  },
+  "description": "Easy customer, first escalation",
+  "language": "en_US",
+  "groupingConfiguration": {
+    "criteria": "RoutingProfileArn",
+    "values": [
+      "arn:aws:connect:eu-central-1:111122223333:instance/33333333-3333-4333-8333-333333333333/routing-profile/44444444-4444-4444-8444-444444444444"
+    ]
+  },
+  "defaultAttributes": {
+    "systemAttributes": {
+      "customerEndpoint": {},
+      "systemEndpoint": {}
+    },
+    "agentAttributes": {
+      "firstName": "",
+      "lastName": ""
+    },
+    "customerProfileAttributes": {
+      "firstName": "",
+      "lastName": ""
+    }
+  },
+  "attributeTypes": [
+    "AGENT",
+    "CASE",
+    "CUSTOMER_PROFILE"
+  ],
+  "messageTemplateContentSha256": "e3b2047323cef77847c627998a33b81476e138c716eab0ea3dd5bcd8ae07d5ca",
+  "tags": {}
+}

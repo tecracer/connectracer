@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-15
+### Added
+- `connectracer_qconnect_message_template`: an Amazon Q in Connect email message template with its content, default attributes, local file attachments and the routing profiles whose agents see it. Every change to content, language, default attributes or attachments is published as a new version and activated, so agents see what Terraform applied. The empty default attributes and headers AWS returns don't show up as changes.
+- Example `examples/resources/content-message-templates`: two queues, two routing profiles and a message template per routing profile, on an instance that has nothing but its message-template knowledge base.
+
+### Changed
+- `connectracer_qconnect_knowledgebase`: deleting a knowledge base that still holds message templates, quick responses or content fails unless the new `force_destroy` is `true`, so templates agents built in the admin website are not lost by accident. The documented knowledge base types now include `MESSAGE_TEMPLATES`.
+- `connectracer_qconnect_knowledgebase`: changing `name`, `description`, `server_side_encryption_configuration` or `source_configuration` now replaces the knowledge base. AWS has no call to change them; before, the provider only warned and the apply then failed. A knowledge base that still holds content is not replaced unless `force_destroy = true`.
+
+### Fixed
+- `connectracer_qconnect_knowledgebase`: changing `tags` failed with *Provider produced inconsistent result after apply*, because the update wrote the old tags back into the state. The update now keeps the planned values and reads back only what AWS computes.
+
 ## [0.10.1] - 2026-10-30
 ### Fixed
 - Throttled AWS calls are retried up to 25 times and without the SDK's retry quota, like the AWS provider does, instead of the SDK default of 3 attempts. An apply that created many resources of one kind at once, e.g. hours of operation overrides, failed with *TooManyRequestsException* while Connect throttled the parallel writes.

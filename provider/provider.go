@@ -144,6 +144,7 @@ func (p *connectracerProvider) Resources(ctx context.Context) []func() resource.
 		NewWisdomAssistantResource,
 		NewWisdomAssistantAIAgentsResource,
 		NewQConnectKnowledgeBaseResource,
+		NewQConnectMessageTemplateResource,
 		NewWisdomAssistantAssociationResource,
 		NewAppIntegrationsDataIntegrationResource,
 		NewConnectAppIntegrationResource,

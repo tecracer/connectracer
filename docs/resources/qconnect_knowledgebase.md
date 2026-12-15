@@ -289,15 +289,16 @@ resource "connectracer_connect_integration_association" "knowledge_base" {
 
 ### Required
 
-- `knowledge_base_type` (String) The type of knowledge base. Valid values: EXTERNAL, CUSTOM
-- `name` (String) The name of the knowledge base
+- `knowledge_base_type` (String) The type of knowledge base. Valid values: `EXTERNAL`, `CUSTOM`, `QUICK_RESPONSES`, `MESSAGE_TEMPLATES`, `MANAGED`.
+- `name` (String) The name of the knowledge base. AWS can't rename a knowledge base: changing it replaces the knowledge base.
 
 ### Optional
 
-- `description` (String) The description of the knowledge base
+- `description` (String) The description of the knowledge base. AWS can't change it: changing it replaces the knowledge base.
+- `force_destroy` (Boolean) Delete the knowledge base even if it still holds message templates, quick responses or content. Defaults to `false`: deleting a knowledge base that is not empty fails, so content agents created in the Amazon Connect admin website is not lost by accident.
 - `rendering_configuration` (Attributes) Information about how to render the content (see [below for nested schema](#nestedatt--rendering_configuration))
-- `server_side_encryption_configuration` (Attributes) The KMS key used for encryption (see [below for nested schema](#nestedatt--server_side_encryption_configuration))
-- `source_configuration` (Attributes) The source of the knowledge base content. Only set for EXTERNAL knowledge bases (see [below for nested schema](#nestedatt--source_configuration))
+- `server_side_encryption_configuration` (Attributes) The KMS key used for encryption. Changing it replaces the knowledge base. (see [below for nested schema](#nestedatt--server_side_encryption_configuration))
+- `source_configuration` (Attributes) The source of the knowledge base content. Only set for EXTERNAL knowledge bases. Changing it replaces the knowledge base. (see [below for nested schema](#nestedatt--source_configuration))
 - `tags` (Map of String) User-defined tags to apply to the knowledge base.
 
 ### Read-Only
