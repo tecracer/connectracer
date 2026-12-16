@@ -2,7 +2,7 @@ terraform {
   required_providers {
     connectracer = {
       source  = "tecracer/connectracer"
-      version = "~> 0.11.0"
+      version = "~> 0.12.0"
     }
   }
 }
