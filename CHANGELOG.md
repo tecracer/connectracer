@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+### Added
+- `connectracer_connect_flow_association`: associates a flow with a Connect resource, such as the **Outbound email flow** of a queue (`resource_type = "OUTBOUND_EMAIL"`). The admin website keeps that flow as a flow association apart from the queue, and an agent's email reply from the queue runs it. `OutboundCallerConfig.OutboundFlowId` of the queue, which the AWS and awscc providers set, is the outbound whisper flow of calls and does not apply to email, so without this resource an agent's reply runs the default outbound flow. Creating it over an association made in the admin website takes that association over, as AWS accepts the same association twice. A flow given by its ID or by its ARN is the same flow.
+- Example `examples/resources/connectracer_connect_flow_association`: an outbound whisper flow that links an agent's reply to the case of the email it answers, set as the outbound email flow of a queue.
+
 ## [0.11.0] - 2026-12-15
 ### Added
 - `connectracer_qconnect_message_template`: an Amazon Q in Connect email message template with its content, default attributes, local file attachments and the routing profiles whose agents see it. Every change to content, language, default attributes or attachments is published as a new version and activated, so agents see what Terraform applied. The empty default attributes and headers AWS returns don't show up as changes.

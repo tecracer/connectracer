@@ -149,6 +149,7 @@ func (p *connectracerProvider) Resources(ctx context.Context) []func() resource.
 		NewAppIntegrationsDataIntegrationResource,
 		NewConnectAppIntegrationResource,
 		NewConnectIntegrationAssociationResource,
+		NewConnectFlowAssociationResource,
 		NewConnectRuleResource,
 		NewInstanceApprovedOriginsResource,
 		NewConnectAIPromptResource,
