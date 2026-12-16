@@ -53,7 +53,7 @@ resource "aws_connect_contact_flow" "agent_reply" {
 resource "connectracer_connect_flow_association" "agent_reply" {
   instance_id   = "12eac4f3-e7d2-47f2-a2ac-f10753b6146c"
   resource_type = "OUTBOUND_EMAIL"
-  resource_id   = "arn:aws:connect:eu-central-1:123456789012:instance/12eac4f3-e7d2-47f2-a2ac-f10753b6146c/queue/9462dc36-0377-4ce0-bef9-6abcaed7471c"
+  resource_id   = "arn:aws:connect:eu-central-1:123456789012:instance/12eac4f3-e7d2-47f2-a2ac-f10753b6146c/queue/11111111-2222-3333-4444-555555555555"
   flow_id       = aws_connect_contact_flow.agent_reply.arn
 }
 ```
@@ -81,5 +81,5 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 ```shell
 # instance_id/resource_type/resource_id
 terraform import connectracer_connect_flow_association.agent_reply \
-  '12eac4f3-e7d2-47f2-a2ac-f10753b6146c/OUTBOUND_EMAIL/arn:aws:connect:eu-central-1:123456789012:instance/12eac4f3-e7d2-47f2-a2ac-f10753b6146c/queue/9462dc36-0377-4ce0-bef9-6abcaed7471c'
+  '12eac4f3-e7d2-47f2-a2ac-f10753b6146c/OUTBOUND_EMAIL/arn:aws:connect:eu-central-1:123456789012:instance/12eac4f3-e7d2-47f2-a2ac-f10753b6146c/queue/11111111-2222-3333-4444-555555555555'
 ```
